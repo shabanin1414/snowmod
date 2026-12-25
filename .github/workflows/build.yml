@@ -11,8 +11,15 @@ jobs:
           distribution: 'microsoft'
       - uses: gradle/actions/setup-gradle@v6
         with:
-          gradle-version: '9.5.0'
-      - run: gradle build
+          gradle-version: '9.6.1'
+      # Сборщик Forge иногда ломает исходники игры при декомпиляции, поэтому до трёх попыток
+      - name: build
+        run: |
+          for i in 1 2 3; do
+            gradle build --no-build-cache && exit 0
+            rm -rf ~/.gradle/caches/minecraftforge/forgegradle/mavenizer
+          done
+          exit 1
       - uses: actions/upload-artifact@v7
         with:
           name: snowmod-jar
