@@ -26,6 +26,26 @@ final class SnowLayer {
     /** Высота снега в каждом столбике пикселей над кнопкой. */
     private final Map<AbstractWidget, int[]> piles = new HashMap<>();
     private int lastMouseX = -1;
+    private long lastSound;
+    /** Кнопка «Играть»: над ней снег идёт гуще. */
+    private AbstractWidget target;
+
+    void setTarget(AbstractWidget w) {
+        target = w;
+    }
+
+    /** Насколько кнопка завалена снегом, от 0 до 1. */
+    float coverage(AbstractWidget w) {
+        int[] p = piles.get(w);
+        if (p == null || p.length == 0) return 0;
+        int sum = 0;
+        for (int v : p) sum += v;
+        return sum / (float) (p.length * MAX_DEPTH);
+    }
+
+    void clearPile(AbstractWidget w) {
+        piles.remove(w);
+    }
 
     private int[] pile(AbstractWidget w) {
         int[] p = piles.get(w);
@@ -51,6 +71,9 @@ final class SnowLayer {
         for (int i = 0; i < 4; i++) {
             spawn(random.nextInt(Math.max(1, width)), -2, random.nextFloat() - 0.5f, 1 + random.nextFloat());
         }
+        if (target != null && random.nextInt(3) == 0) {
+            spawn(target.getX() + random.nextInt(Math.max(1, target.getWidth())), target.getY() - 40, 0, 1.5f);
+        }
         Iterator<Flake> it = flakes.iterator();
         while (it.hasNext()) {
             Flake f = it.next();
@@ -64,7 +87,8 @@ final class SnowLayer {
 
     private boolean land(Flake f, float oldY, List<AbstractWidget> widgets) {
         for (AbstractWidget w : widgets) {
-            if (!w.visible) continue;
+            // на маленьких кнопках (три точки, значки) снег не копится
+            if (!w.visible || w.getWidth() < 40) continue;
             int column = (int) f.x - w.getX();
             if (column < 0 || column >= w.getWidth()) continue;
             int[] p = pile(w);
@@ -102,12 +126,16 @@ final class SnowLayer {
                 carried += p[c];
                 p[c] = 0;
             }
-            int target = center + direction * (RADIUS + 1);
-            while (carried > 0 && target >= 0 && target < p.length) {
-                int added = Math.min(carried, MAX_DEPTH - p[target]);
-                p[target] += added;
+            if (carried > 0 && System.currentTimeMillis() - lastSound > 140) {
+                lastSound = System.currentTimeMillis();
+                Sounds.sweep();
+            }
+            int column = center + direction * (RADIUS + 1);
+            while (carried > 0 && column >= 0 && column < p.length) {
+                int added = Math.min(carried, MAX_DEPTH - p[column]);
+                p[column] += added;
                 carried -= added;
-                target += direction;
+                column += direction;
             }
             // всё, что не поместилось на кнопке, осыпается с края
             float edge = direction > 0 ? w.getX() + w.getWidth() + 1 : w.getX() - 2;
@@ -124,14 +152,26 @@ final class SnowLayer {
             if (p == null) continue;
             for (int c = 0; c < p.length; c++) {
                 if (p[c] > 0) {
-                    graphics.fill(w.getX() + c, w.getY() - p[c] + 1, w.getX() + c + 1, w.getY() + 1, 0xFFF4F8FF);
+                    int top = w.getY() - p[c] + 1;
+                    graphics.fill(w.getX() + c, top, w.getX() + c + 1, w.getY() + 1, 0xFFF4F8FF);
+                    // голубая тень снизу и мерцающие искорки
+                    graphics.fill(w.getX() + c, w.getY(), w.getX() + c + 1, w.getY() + 1, 0xFFB9D3F0);
+                    if ((c * 31 + System.currentTimeMillis() / 180) % 97 == 0) {
+                        graphics.fill(w.getX() + c, top, w.getX() + c + 1, top + 1, 0xFF9FE8FF);
+                    }
                 }
             }
         }
         for (Flake f : flakes) {
             int x = (int) (f.x + f.vx * delta);
             int y = (int) (f.y + f.vy * delta);
-            graphics.fill(x, y, x + f.size, y + f.size, 0xE0FFFFFF);
+            if (f.size > 1) {
+                // крупные снежинки крестиком
+                graphics.fill(x - 1, y, x + 2, y + 1, 0xD0FFFFFF);
+                graphics.fill(x, y - 1, x + 1, y + 2, 0xD0FFFFFF);
+            } else {
+                graphics.fill(x, y, x + 1, y + 1, 0xA0FFFFFF);
+            }
         }
     }
 }

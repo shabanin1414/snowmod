@@ -3,7 +3,7 @@ plugins {
     id 'net.minecraftforge.gradle' version '7.0.40'
 }
 
-version = '1.0.0'
+version = '1.1.0'
 group = 'ru.snowmod'
 java.toolchain.languageVersion = JavaLanguageVersion.of(21)
 
