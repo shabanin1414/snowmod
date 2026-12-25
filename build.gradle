@@ -1,18 +1,28 @@
 plugins {
-    id 'net.fabricmc.fabric-loom-remap' version "${loom_version}"
+    id 'java'
+    id 'net.minecraftforge.gradle' version '[7.0.3,8)'
 }
+
+version = '1.0.0'
+group = 'ru.snowmod'
+java.toolchain.languageVersion = JavaLanguageVersion.of(21)
+
+minecraft {
+    mappings channel: 'official', version: '1.21.11'
+}
+
+repositories {
+    minecraft.mavenizer(it)
+    maven fg.forgeMaven
+    maven fg.minecraftLibsMaven
+    mavenCentral()
+}
+
 dependencies {
-    minecraft "com.mojang:minecraft:${project.minecraft_version}"
-    mappings loom.officialMojangMappings()
-    modImplementation "net.fabricmc:fabric-loader:${project.loader_version}"
-    modImplementation "net.fabricmc.fabric-api:fabric-api:${project.fabric_api_version}"
+    implementation minecraft.dependency('net.minecraftforge:forge:1.21.11-61.2.0')
+    annotationProcessor 'net.minecraftforge:eventbus-validator:7.0.5'
 }
-processResources {
-    def v = project.version
-    inputs.property 'version', v
-    filesMatching('fabric.mod.json') { expand 'version': v }
-}
+
 tasks.withType(JavaCompile).configureEach {
-    options.release = 21
     options.encoding = 'UTF-8'
 }

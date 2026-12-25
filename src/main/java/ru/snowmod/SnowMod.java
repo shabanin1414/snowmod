@@ -1,47 +1,72 @@
 package ru.snowmod;
 
-import net.fabricmc.api.ClientModInitializer;
-import net.fabricmc.fabric.api.client.screen.v1.ScreenEvents;
-import net.fabricmc.fabric.api.client.screen.v1.Screens;
-import net.fabricmc.loader.api.FabricLoader;
+import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.components.AbstractWidget;
 import net.minecraft.client.gui.components.Button;
+import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.gui.screens.TitleScreen;
 import net.minecraft.network.chat.Component;
+import net.minecraftforge.client.event.ScreenEvent;
+import net.minecraftforge.event.TickEvent;
+import net.minecraftforge.fml.common.Mod;
+import net.minecraftforge.fml.loading.FMLPaths;
 
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.List;
 
-public class SnowMod implements ClientModInitializer {
-    private static final Path CONFIG = FabricLoader.getInstance().getConfigDir().resolve("snowmod.txt");
+@Mod("snowmod")
+public final class SnowMod {
+    private static final Path CONFIG = FMLPaths.CONFIGDIR.get().resolve("snowmod.txt");
     private static boolean enabled = true;
 
-    @Override
-    public void onInitializeClient() {
+    private Screen title;
+    private SnowLayer snow;
+
+    public SnowMod() {
         load();
-        ScreenEvents.AFTER_INIT.register((client, screen, width, height) -> {
-            if (!(screen instanceof TitleScreen)) return;
+        ScreenEvent.Init.Post.BUS.addListener(this::onInit);
+        ScreenEvent.Render.Post.BUS.addListener(this::onRender);
+        TickEvent.ClientTickEvent.Post.BUS.addListener(this::onTick);
+    }
 
-            Button toggle = Button.builder(label(), button -> {
-                enabled = !enabled;
-                button.setMessage(label());
-                save();
-            }).bounds(4, 4, 80, 20).build();
-            Screens.getButtons(screen).add(toggle);
+    private void onInit(ScreenEvent.Init.Post event) {
+        if (!(event.getScreen() instanceof TitleScreen)) return;
+        title = event.getScreen();
+        snow = new SnowLayer();
+        event.addListener(Button.builder(label(), button -> {
+            enabled = !enabled;
+            button.setMessage(label());
+            save();
+        }).bounds(4, 4, 80, 20).build());
+    }
 
-            SnowLayer snow = new SnowLayer();
-            ScreenEvents.afterTick(screen).register(s -> {
-                if (enabled) snow.tick(s.width, s.height, Screens.getButtons(s));
-            });
-            ScreenEvents.afterRender(screen).register((s, graphics, mouseX, mouseY, delta) -> {
-                if (enabled) {
-                    snow.sweep(mouseX, mouseY, Screens.getButtons(s));
-                    snow.render(graphics, delta, Screens.getButtons(s));
-                }
-                NewYearTimer.render(graphics, Screens.getTextRenderer(s), s.width);
-            });
-        });
+    private void onTick(TickEvent.ClientTickEvent.Post event) {
+        Screen screen = Minecraft.getInstance().screen;
+        if (enabled && screen != null && screen == title) {
+            snow.tick(screen.width, screen.height, widgets(screen));
+        }
+    }
+
+    private void onRender(ScreenEvent.Render.Post event) {
+        Screen screen = event.getScreen();
+        if (screen != title) return;
+        if (enabled) {
+            List<AbstractWidget> widgets = widgets(screen);
+            snow.sweep(event.getMouseX(), event.getMouseY(), widgets);
+            snow.render(event.getGuiGraphics(), event.getPartialTick(), widgets);
+        }
+        NewYearTimer.render(event.getGuiGraphics(), Minecraft.getInstance().font, screen.width);
+    }
+
+    private static List<AbstractWidget> widgets(Screen screen) {
+        List<AbstractWidget> result = new ArrayList<>();
+        for (Object child : screen.children()) {
+            if (child instanceof AbstractWidget widget) result.add(widget);
+        }
+        return result;
     }
 
     private static Component label() {
