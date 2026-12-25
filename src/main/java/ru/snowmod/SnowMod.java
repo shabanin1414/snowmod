@@ -2,6 +2,7 @@ package ru.snowmod;
 
 import com.mojang.logging.LogUtils;
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.components.AbstractWidget;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.screens.Screen;
@@ -29,7 +30,9 @@ public final class SnowMod {
     private Screen title;
     private SnowLayer snow;
     private boolean drawn;
-    private final Ice ice = new Ice();
+    private final Tools tools = new Tools();
+    private static final Tools.Tool[] TITLE_TOOLS = {Tools.Tool.HAMMER, Tools.Tool.LIGHTER, Tools.Tool.BRUSH};
+    private Frost frost;
     private AbstractWidget play;
     private final List<Button> menu = new ArrayList<>();
     private long noFreezeUntil;
@@ -53,6 +56,15 @@ public final class SnowMod {
         snow = new SnowLayer();
         play = findPlay(title);
         snow.setTarget(play);
+        // лёд не пропадает, если меню открыли заново
+        boolean wasFrozen = frost != null && frost.frozen();
+        frost = play == null ? null : new Frost(play);
+        if (wasFrozen && frost != null) frost.freezeAll();
+        tools.reset();
+        event.addListener(Button.builder(Component.literal("АСМР"), button -> {
+            tools.reset();
+            Minecraft.getInstance().setScreen(new AsmrScreen(event.getScreen()));
+        }).bounds(28, 4, 44, 20).build());
         buildMenu(event);
     }
 
@@ -61,7 +73,10 @@ public final class SnowMod {
         menu.clear();
         menu.add(Button.builder(snowLabel(), button -> {
             enabled = !enabled;
-            if (!enabled) ice.clear();
+            if (!enabled) {
+                frost = play == null ? null : new Frost(play);
+                tools.reset();
+            }
             button.setMessage(snowLabel());
             save();
         }).bounds(4, 26, 110, 20).build());
@@ -71,7 +86,10 @@ public final class SnowMod {
             save();
         }).bounds(4, 48, 110, 20).build());
         menu.add(Button.builder(Component.literal("Заморозить"), button -> {
-            if (enabled) ice.freeze();
+            if (enabled && frost != null) {
+                frost.freezeAll();
+                Sounds.freeze();
+            }
         }).bounds(4, 70, 110, 20).build());
 
         event.addListener(Button.builder(Component.literal("⋮"), button -> {
@@ -97,12 +115,28 @@ public final class SnowMod {
     }
 
     private boolean onPress(ScreenEvent.MouseButtonPressed.Pre event) {
-        if (event.getScreen() != title || !enabled || play == null || event.getInfo().button() != 0) return false;
-        return ice.press(play, event.getMouseX(), event.getMouseY());
+        if (event.getScreen() instanceof AsmrScreen asmr) {
+            return asmr.press(event.getMouseX(), event.getMouseY(), event.getInfo().button());
+        }
+        if (event.getScreen() != title || !enabled || frost == null || event.getInfo().button() != 0) return false;
+        if (!frost.frozen()) return false;
+        for (int i = 0; i < TITLE_TOOLS.length; i++) {
+            if (tools.overSlot(slotX(i), play.getY() - 1, event.getMouseX(), event.getMouseY())) {
+                tools.tool = TITLE_TOOLS[i];
+                Sounds.place();
+                return true;
+            }
+        }
+        return tools.press(event.getMouseX(), event.getMouseY(), List.of(frost));
+    }
+
+    private int slotX(int i) {
+        return play.getX() + play.getWidth() + 8 + i * (Tools.SLOT + 4);
     }
 
     private boolean onRelease(ScreenEvent.MouseButtonReleased.Pre event) {
-        ice.release();
+        if (event.getScreen() instanceof AsmrScreen asmr) asmr.release();
+        tools.release();
         return false;
     }
 
@@ -111,12 +145,13 @@ public final class SnowMod {
         if (enabled && screen != null && screen == title) {
             snow.tick(screen.width, screen.height, widgets(screen));
             if (play == null) return;
-            ice.tick(play);
+            tools.tick(List.of(frost), snow);
             long now = System.currentTimeMillis();
-            if (ice.frozen()) {
+            if (frost.frozen()) {
                 noFreezeUntil = now + 30_000;
             } else if (now > noFreezeUntil && snow.coverage(play) > 0.7f) {
-                ice.freeze();
+                frost.freezeAll();
+                Sounds.freeze();
             }
         }
     }
@@ -134,14 +169,34 @@ public final class SnowMod {
             snow.render(event.getGuiGraphics(), event.getPartialTick(), widgets);
             if (play != null) {
                 // только что разморозили: убираем сугроб с кнопки
-                if (!ice.frozen() && !play.active) snow.clearPile(play);
-                play.active = !ice.frozen();
-                ice.render(event.getGuiGraphics(), Minecraft.getInstance().font, play, event.getMouseX(), event.getMouseY());
+                boolean frozen = frost.frozen();
+                if (!frozen && !play.active) {
+                    snow.clearPile(play);
+                    tools.tool = Tools.Tool.NONE;
+                }
+                play.active = !frozen;
+                drawTools(event, frozen);
             }
         } else if (play != null) {
             play.active = true;
         }
         NewYearTimer.render(event.getGuiGraphics(), Minecraft.getInstance().font, screen.width);
+    }
+
+    private void drawTools(ScreenEvent.Render.Post event, boolean frozen) {
+        GuiGraphics g = event.getGuiGraphics();
+        tools.mouse(event.getMouseX(), event.getMouseY());
+        if (frozen) {
+            frost.render(g);
+            for (int i = 0; i < TITLE_TOOLS.length; i++) {
+                tools.renderSlot(g, slotX(i), play.getY() - 1, TITLE_TOOLS[i]);
+            }
+            String hint = tools.tool == Tools.Tool.NONE ? "Кнопка замёрзла! Выбери инструмент" : tools.tool.title;
+            g.drawCenteredString(Minecraft.getInstance().font, hint,
+                    play.getX() + play.getWidth() / 2, play.getY() - 16, 0xFFBFE6FF);
+        }
+        tools.renderParticles(g);
+        if (frozen) tools.renderCursor(g);
     }
 
     private static boolean isMainMenu(Screen screen) {

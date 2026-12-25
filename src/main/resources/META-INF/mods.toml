@@ -5,7 +5,7 @@ clientSideOnly=true
 
 [[mods]]
 modId="snowmod"
-version="1.1.0"
+version="1.2.0"
 displayName="Snow Mod"
 description='''Снег в главном меню и таймер до Нового года'''
 

@@ -103,6 +103,24 @@ final class SnowLayer {
         return false;
     }
 
+    /** Щётка сметает снег под собой. true, если что-то убрали. */
+    boolean brush(int mouseX, int mouseY, List<Frost> targets) {
+        boolean removed = false;
+        for (Frost frost : targets) {
+            AbstractWidget w = frost.button;
+            int[] p = piles.get(w);
+            if (p == null || mouseY < w.getY() - 16 || mouseY > w.getY() + 10) continue;
+            int center = mouseX - w.getX();
+            for (int c = Math.max(0, center - 9); c < Math.min(p.length, center + 10); c++) {
+                if (p[c] > 0) {
+                    p[c]--;
+                    removed = true;
+                }
+            }
+        }
+        return removed;
+    }
+
     /** Мышь отодвигает снег в сторону своего движения. */
     void sweep(int mouseX, int mouseY, List<AbstractWidget> widgets) {
         int move = lastMouseX < 0 ? 0 : mouseX - lastMouseX;

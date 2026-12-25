@@ -24,5 +24,8 @@ final class Sounds {
     static void shatter() { play(SoundEvents.GLASS_BREAK, 1.0f, 0.9f); play(SoundEvents.AMETHYST_BLOCK_CHIME, 1.4f, 0.8f); }
     static void ignite() { play(SoundEvents.FLINTANDSTEEL_USE, 1.0f, 0.7f); }
     static void flame()  { play(SoundEvents.FIRE_AMBIENT, 1.2f, 0.6f); }
+    static void brush()   { play(SoundEvents.BRUSH_GENERIC, 1.0f, 0.8f); }
+    static void crystal() { play(SoundEvents.AMETHYST_BLOCK_CHIME, 1.6f, 0.5f); }
+    static void place()   { play(SoundEvents.SNOW_BREAK, 1.6f, 0.5f); }
     static void sizzle() { play(SoundEvents.FIRE_EXTINGUISH, 1.7f, 0.15f); }
 }
